@@ -7,6 +7,7 @@ View real-time **Ollama Cloud** remaining quota, billing/window reset timers, an
 ## Features
 
 - **Persistent Status Bar Indicator**: Displays remaining quota percentage and USD balance in real time (supports monthly credit-pool plans, legacy `5h / weekly` percentage windows, and pay-as-you-go balances). Automatically switches to a warning/danger tone below your configured threshold; click anytime to refresh.
+- **Configurable Quota Direction**: Keep the default remaining-quota countdown (`100% → 0%`), or choose **Used** (`0% → 100%`) for status bar percentages, panel badges, and progress bars. Credit-pool amounts follow the selected direction; extra purchased and pay-as-you-go balances remain balances. Low-quota warnings always track the remaining quota.
 - **Visual Sidebar Panel**:
   - Remaining quota progress bars and reset countdowns;
   - `24h` / `7d` / `30d` spend, request counts, input / prompt-cache hit rate / output token totals, and recent active bucket breakdowns;
@@ -42,6 +43,7 @@ Either method is supported (encrypted plugin storage takes priority):
 | Setting | Default | Description |
 | :--- | :--- | :--- |
 | Language | `auto` | Display language (`auto` follows Orca UI, `en` for English, `zh` for Simplified Chinese) |
+| Quota Display | `remaining` | `remaining` counts down from 100%; `used` counts up from 0%. Applies immediately to both the panel and status bar, including session/weekly windows. |
 | Auto-refresh Interval (minutes) | `5` | Background polling interval for Ollama Cloud endpoints (`1–120` min) |
 | Default Usage Range | `24h` | Default time window (`24h` / `7d` / `30d`) |
 | Ollama API Base URL | `https://ollama.com` | Customize if routing through a self-hosted reverse proxy |

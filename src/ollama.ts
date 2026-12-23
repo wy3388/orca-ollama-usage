@@ -6,6 +6,7 @@ import { getMessages, resolveLocale, type SupportedLocale } from './i18n'
 import type {
   BalanceData,
   OllamaUsageSnapshot,
+  QuotaDisplay,
   StatusTone,
   UsageData,
   UsageRange
@@ -71,6 +72,19 @@ export function normalizeUsageRange(rawRange: unknown): UsageRange {
     return rawRange
   }
   return '24h'
+}
+
+export function normalizeQuotaDisplay(value: unknown): QuotaDisplay {
+  return value === 'used' ? 'used' : 'remaining'
+}
+
+export function quotaDisplayPercent(remainingPercent: number, display?: QuotaDisplay): number {
+  const remaining = Math.max(0, Math.min(100, Math.round(remainingPercent)))
+  return display === 'used' ? 100 - remaining : remaining
+}
+
+export function quotaDisplayUsd(balance: number, allowance: number, display?: QuotaDisplay): number {
+  return display === 'used' ? Math.max(0, Math.min(allowance, allowance - balance)) : balance
 }
 
 /**
@@ -386,6 +400,8 @@ export function computeStatusBarView(
 ): StatusBarView {
   const effectiveLocale = locale ?? resolveLocale(snapshot.language, 'en')
   const msg = getMessages(effectiveLocale)
+  const display = normalizeQuotaDisplay(snapshot.quotaDisplay)
+  const usedSuffix = display === 'used' ? ` ${msg.quotaUsedLabel}` : ''
 
   // 1. Guide user when no API key is configured
   if (!snapshot.hasKey) {
@@ -416,17 +432,17 @@ export function computeStatusBarView(
     typeof included.allowance_usd === 'number' &&
     included.allowance_usd > 0
   ) {
-    const pct = Math.max(
-      0,
-      Math.min(100, Math.round((included.balance_usd / included.allowance_usd) * 100))
-    )
+    const remainingPct = quotaDisplayPercent((included.balance_usd / included.allowance_usd) * 100)
+    const pct = quotaDisplayPercent(remainingPct, display)
+    const displayedUsd = quotaDisplayUsd(included.balance_usd, included.allowance_usd, display)
     const extra = purchasedUsd > 0 ? ` +${formatUsd(purchasedUsd)}` : ''
     const resetHint = formatTimeUntil(included.period?.until, nowMs, effectiveLocale)
     return {
-      text: `Ollama ${pct}% (${formatUsd(included.balance_usd)}${extra})`,
-      tone: snapshot.error ? 'warning' : pickQuotaTone(pct, warningThresholdPercent),
+      text: `Ollama ${pct}%${usedSuffix} (${formatUsd(displayedUsd)}${extra})`,
+      tone: snapshot.error ? 'warning' : pickQuotaTone(remainingPct, warningThresholdPercent),
       tooltip: msg.statusCreditTooltip({
-        balanceUsd: formatUsd(included.balance_usd),
+        quotaDisplay: display,
+        balanceUsd: formatUsd(displayedUsd),
         allowanceUsd: formatUsd(included.allowance_usd),
         pct,
         purchasedUsd: purchasedUsd > 0 ? formatUsd(purchasedUsd) : undefined,
@@ -444,19 +460,19 @@ export function computeStatusBarView(
     const parts: string[] = []
     const percents: number[] = []
     if (included.session) {
-      const sp = Math.round(included.session.remaining_percent)
-      parts.push(msg.statusLegacySessionPart(sp))
+      const sp = quotaDisplayPercent(included.session.remaining_percent)
+      parts.push(msg.statusLegacySessionPart(quotaDisplayPercent(sp, display)))
       percents.push(sp)
     }
     if (included.weekly) {
-      const wp = Math.round(included.weekly.remaining_percent)
-      parts.push(msg.statusLegacyWeeklyPart(wp))
+      const wp = quotaDisplayPercent(included.weekly.remaining_percent)
+      parts.push(msg.statusLegacyWeeklyPart(quotaDisplayPercent(wp, display)))
       percents.push(wp)
     }
     const minPct = percents.length > 0 ? Math.min(...percents) : 100
     const resetSession = formatTimeUntil(included.session?.resets_at, nowMs, effectiveLocale)
     const resetWeekly = formatTimeUntil(included.weekly?.resets_at, nowMs, effectiveLocale)
-    const tooltipLines = [msg.statusLegacyTooltipHeader(parts.join(' · '))]
+    const tooltipLines = [msg.statusLegacyTooltipHeader(parts.join(' · '), display)]
     if (resetSession) tooltipLines.push(msg.statusLegacySessionReset(resetSession))
     if (resetWeekly) tooltipLines.push(msg.statusLegacyWeeklyReset(resetWeekly))
     if (purchasedUsd > 0) tooltipLines.push(msg.statusLegacyPurchased(formatUsd(purchasedUsd)))
@@ -464,7 +480,7 @@ export function computeStatusBarView(
     tooltipLines.push(msg.statusClickToRefresh)
 
     return {
-      text: `Ollama ${parts.join(' · ')}`,
+      text: `Ollama ${parts.join(' · ')}${usedSuffix}`,
       tone: snapshot.error ? 'warning' : pickQuotaTone(minPct, warningThresholdPercent),
       tooltip: tooltipLines.join('\n')
     }

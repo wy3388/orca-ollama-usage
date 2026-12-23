@@ -3,7 +3,7 @@
  * Securely resolves the API key, polls official Ollama Cloud endpoints, caches snapshots,
  * updates Orca's bottom status bar, and handles sidebar panel and command palette requests.
  */
-import type { OrcaWorkerApi } from 'orca/worker'
+import type { JsonValue, OrcaWorkerApi } from 'orca/worker'
 import {
   getMessages,
   normalizeLanguagePreference,
@@ -17,10 +17,11 @@ import {
   fetchOllamaBalance,
   fetchOllamaUsage,
   normalizeBaseUrl,
+  normalizeQuotaDisplay,
   normalizeUsageRange,
   type FetchLike
 } from './ollama'
-import type { KeySource, OllamaUsageSnapshot, UsageRange } from './protocol'
+import type { KeySource, OllamaUsageSnapshot, QuotaDisplay, UsageRange } from './protocol'
 
 /** Secret key name in Orca's encrypted secret store. */
 export const SECRET_KEY_NAME = 'ollamaApiKey'
@@ -47,6 +48,7 @@ export interface WorkerRuntimeDeps {
 /** Normalized plugin settings read from Orca. */
 interface ResolvedSettings {
   language: LanguagePreference
+  quotaDisplay: QuotaDisplay
   refreshMinutes: number
   defaultRange: UsageRange
   apiBaseUrl: string
@@ -137,14 +139,15 @@ function createEmptySnapshot(
   range: UsageRange,
   hasKey: boolean,
   keySource: KeySource,
-  language: LanguagePreference = 'auto',
+  settings: Pick<ResolvedSettings, 'language' | 'quotaDisplay'>,
   error: string | null = null
 ): OllamaUsageSnapshot {
   return {
     range,
     hasKey,
     keySource,
-    language,
+    language: settings.language,
+    quotaDisplay: settings.quotaDisplay,
     balance: null,
     usage: null,
     updatedAt: null,
@@ -168,6 +171,7 @@ async function readSettings(orca: OrcaWorkerApi): Promise<ResolvedSettings> {
 
   return {
     language: normalizeLanguagePreference(all.language),
+    quotaDisplay: normalizeQuotaDisplay(all.quotaDisplay),
     refreshMinutes,
     defaultRange: normalizeUsageRange(all.defaultRange),
     apiBaseUrl: normalizeBaseUrl(all.apiBaseUrl ?? DEFAULT_API_BASE_URL),
@@ -212,8 +216,8 @@ async function readStoredSnapshot(orca: OrcaWorkerApi): Promise<OllamaUsageSnaps
 /**
  * Strip `undefined` keys so `orca.storage.set` accepts strict plain JSON objects.
  */
-function toPlainJson(snapshot: OllamaUsageSnapshot): Record<string, unknown> {
-  return JSON.parse(JSON.stringify(snapshot)) as Record<string, unknown>
+function toPlainJson(snapshot: OllamaUsageSnapshot): JsonValue {
+  return JSON.parse(JSON.stringify(snapshot)) as JsonValue
 }
 
 /**
@@ -258,7 +262,7 @@ async function refreshSnapshot(
   const previous = await readStoredSnapshot(orca)
 
   if (!apiKey) {
-    const empty = createEmptySnapshot(range, false, 'none', settings.language, null)
+    const empty = createEmptySnapshot(range, false, 'none', settings)
     await orca.storage.set(STORAGE_SNAPSHOT_KEY, toPlainJson(empty))
     await publishSnapshot(orca, empty, settings.warningThresholdPercent, locale)
     return empty
@@ -275,6 +279,7 @@ async function refreshSnapshot(
       hasKey: true,
       keySource,
       language: settings.language,
+      quotaDisplay: settings.quotaDisplay,
       balance,
       usage,
       updatedAt: Date.now(),
@@ -290,6 +295,7 @@ async function refreshSnapshot(
       hasKey: true,
       keySource,
       language: settings.language,
+      quotaDisplay: settings.quotaDisplay,
       balance: previous?.balance ?? null,
       usage: previous?.range === range ? (previous?.usage ?? null) : null,
       updatedAt: previous?.updatedAt ?? null,
@@ -332,7 +338,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const cached = await readStoredSnapshot(orca)
 
     if (!apiKey) {
-      const empty = createEmptySnapshot(range, false, 'none', settings.language, null)
+      const empty = createEmptySnapshot(range, false, 'none', settings)
       await publishSnapshot(orca, empty, settings.warningThresholdPercent, locale)
       return empty
     }
@@ -341,7 +347,8 @@ export default function activate(orca: OrcaWorkerApi): void {
       const synced: OllamaUsageSnapshot = {
         ...cached,
         keySource,
-        language: settings.language
+        language: settings.language,
+        quotaDisplay: settings.quotaDisplay
       }
       await publishSnapshot(orca, synced, settings.warningThresholdPercent, locale)
       return synced
@@ -378,7 +385,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       // Fall back to OLLAMA_API_KEY if present in the environment
       return refreshSnapshot(orca, settings.defaultRange, undefined, input?.locale)
     }
-    const cleared = createEmptySnapshot(settings.defaultRange, false, keySource, settings.language, null)
+    const cleared = createEmptySnapshot(settings.defaultRange, false, keySource, settings)
     await orca.storage.set(STORAGE_SNAPSHOT_KEY, toPlainJson(cleared))
     await publishSnapshot(orca, cleared, settings.warningThresholdPercent, locale)
     return cleared
@@ -398,7 +405,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     await orca.secrets.delete(SECRET_KEY_NAME)
     const settings = await readSettings(orca)
     const locale = await resolveWorkerLocale(orca, settings.language)
-    const cleared = createEmptySnapshot(settings.defaultRange, false, 'none', settings.language, null)
+    const cleared = createEmptySnapshot(settings.defaultRange, false, 'none', settings)
     await orca.storage.set(STORAGE_SNAPSHOT_KEY, toPlainJson(cleared))
     await publishSnapshot(orca, cleared, settings.warningThresholdPercent, locale)
     return getMessages(locale).cmdClearedKey
@@ -415,7 +422,8 @@ export default function activate(orca: OrcaWorkerApi): void {
       const next: OllamaUsageSnapshot = {
         ...cached,
         keySource,
-        language: settings.language
+        language: settings.language,
+        quotaDisplay: settings.quotaDisplay
       }
       await orca.storage.set(STORAGE_SNAPSHOT_KEY, toPlainJson(next))
       await publishSnapshot(orca, next, settings.warningThresholdPercent, locale)
@@ -424,8 +432,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         cached?.range ?? settings.defaultRange,
         Boolean(apiKey),
         keySource,
-        settings.language,
-        null
+        settings
       )
       await publishSnapshot(orca, empty, settings.warningThresholdPercent, locale)
     }
@@ -440,14 +447,14 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (cached && cached.hasKey && apiKey) {
       await publishSnapshot(
         orca,
-        { ...cached, keySource, language: settings.language },
+        { ...cached, keySource, language: settings.language, quotaDisplay: settings.quotaDisplay },
         settings.warningThresholdPercent,
         locale
       )
     } else if (!apiKey) {
       await publishSnapshot(
         orca,
-        createEmptySnapshot(settings.defaultRange, false, 'none', settings.language, null),
+        createEmptySnapshot(settings.defaultRange, false, 'none', settings),
         settings.warningThresholdPercent,
         locale
       )

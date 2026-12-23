@@ -9,6 +9,8 @@ export type { LanguagePreference, SupportedLocale } from './i18n'
 /** Supported Ollama Cloud usage aggregation windows. */
 export type UsageRange = '24h' | '7d' | '30d'
 
+export type QuotaDisplay = 'remaining' | 'used'
+
 /** Active API key source. */
 export type KeySource = 'secret' | 'env' | 'none'
 
@@ -121,6 +123,7 @@ export interface OllamaUsageSnapshot {
   keySource: KeySource
   /** Configured plugin language preference (`auto` | `en` | `zh`). */
   language?: LanguagePreference
+  quotaDisplay?: QuotaDisplay
   /** Balance and quota details (`null` when unconfigured or not yet fetched). */
   balance: BalanceData | null
   /** Usage breakdown for `range` (`null` when unconfigured or not yet fetched). */

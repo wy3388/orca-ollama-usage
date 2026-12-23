@@ -35,8 +35,11 @@ import {
   formatTimeUntil,
   formatTokens,
   formatUsd,
+  normalizeQuotaDisplay,
   normalizeUsageRange,
-  pickQuotaTone
+  pickQuotaTone,
+  quotaDisplayPercent,
+  quotaDisplayUsd
 } from './ollama'
 import type { KeySource, OllamaUsageSnapshot, UsageRange } from './protocol'
 
@@ -228,6 +231,9 @@ function QuotaCard({
 }) {
   const included = snapshot.balance?.included
   const purchasedUsd = snapshot.balance?.purchased?.balance_usd ?? 0
+  const display = normalizeQuotaDisplay(snapshot.quotaDisplay)
+  const title = display === 'used' ? msg.quotaUsedCardTitle : msg.quotaCardTitle
+  const quotaBadge = display === 'used' ? msg.quotaUsedBadge : msg.quotaRemainingBadge
 
   // Case 1: Monthly / periodic credit-pool subscription
   if (
@@ -236,26 +242,25 @@ function QuotaCard({
     typeof included.allowance_usd === 'number' &&
     included.allowance_usd > 0
   ) {
-    const remainingPct = Math.max(
-      0,
-      Math.min(100, Math.round((included.balance_usd / included.allowance_usd) * 100))
-    )
+    const remainingPct = quotaDisplayPercent((included.balance_usd / included.allowance_usd) * 100)
+    const displayedPct = quotaDisplayPercent(remainingPct, display)
+    const displayedUsd = quotaDisplayUsd(included.balance_usd, included.allowance_usd, display)
     const tone = pickQuotaTone(remainingPct, 20)
     const resetHint = formatTimeUntil(included.period?.until, Date.now(), locale)
 
     return (
       <Card
-        title={msg.quotaCardTitle}
+        title={title}
         description={resetHint ? msg.quotaResetDesc(resetHint) : msg.quotaIncludedDesc}
       >
         <Stack gap="sm">
           <Row justify="between" align="center">
             <Text weight="semibold" size="md">
-              {`${formatUsd(included.balance_usd)} / ${formatUsd(included.allowance_usd)}`}
+              {`${formatUsd(displayedUsd)} / ${formatUsd(included.allowance_usd)}`}
             </Text>
-            <Badge tone={tone}>{msg.quotaRemainingBadge(remainingPct)}</Badge>
+            <Badge tone={tone}>{quotaBadge(displayedPct)}</Badge>
           </Row>
-          <Progress label={msg.quotaCardTitle} labelHidden value={remainingPct} />
+          <Progress label={title} labelHidden value={displayedPct} />
           {purchasedUsd > 0 ? (
             <Row justify="between" align="center">
               <Text muted size="xs">
@@ -272,7 +277,7 @@ function QuotaCard({
   // Case 2: Legacy 5h session + weekly percentage quota windows
   if (included && (included.session || included.weekly)) {
     return (
-      <Card title={msg.quotaCardTitle} description={msg.quotaWindowsDesc}>
+      <Card title={title} description={msg.quotaWindowsDesc}>
         <Stack gap="sm">
           {included.session ? (
             <Stack gap="xs">
@@ -281,13 +286,13 @@ function QuotaCard({
                   {msg.quotaSessionLabel}
                 </Text>
                 <Badge tone={pickQuotaTone(included.session.remaining_percent, 20)}>
-                  {msg.quotaRemainingBadge(Math.round(included.session.remaining_percent))}
+                  {quotaBadge(quotaDisplayPercent(included.session.remaining_percent, display))}
                 </Badge>
               </Row>
               <Progress
                 label={msg.quotaSessionLabel}
                 labelHidden
-                value={Math.max(0, Math.min(100, Math.round(included.session.remaining_percent)))}
+                value={quotaDisplayPercent(included.session.remaining_percent, display)}
               />
               {included.session.resets_at ? (
                 <Text muted size="xs">
@@ -306,13 +311,13 @@ function QuotaCard({
                   {msg.quotaWeeklyLabel}
                 </Text>
                 <Badge tone={pickQuotaTone(included.weekly.remaining_percent, 20)}>
-                  {msg.quotaRemainingBadge(Math.round(included.weekly.remaining_percent))}
+                  {quotaBadge(quotaDisplayPercent(included.weekly.remaining_percent, display))}
                 </Badge>
               </Row>
               <Progress
                 label={msg.quotaWeeklyLabel}
                 labelHidden
-                value={Math.max(0, Math.min(100, Math.round(included.weekly.remaining_percent)))}
+                value={quotaDisplayPercent(included.weekly.remaining_percent, display)}
               />
               {included.weekly.resets_at ? (
                 <Text muted size="xs">

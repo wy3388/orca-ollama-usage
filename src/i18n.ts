@@ -2,6 +2,8 @@
  * Bilingual (English & Simplified Chinese) localization dictionary and locale resolution helpers.
  */
 
+import type { QuotaDisplay } from './protocol'
+
 /** Supported UI display locales. */
 export type SupportedLocale = 'en' | 'zh'
 
@@ -38,6 +40,7 @@ export interface Messages {
   statusFetchFailedText: string
   statusFetchFailedTooltip: (error: string) => string
   statusCreditTooltip: (params: {
+    quotaDisplay?: QuotaDisplay
     balanceUsd: string
     allowanceUsd: string
     pct: number
@@ -50,7 +53,7 @@ export interface Messages {
   }) => string
   statusLegacySessionPart: (pct: number) => string
   statusLegacyWeeklyPart: (pct: number) => string
-  statusLegacyTooltipHeader: (partsJoined: string) => string
+  statusLegacyTooltipHeader: (partsJoined: string, display?: QuotaDisplay) => string
   statusLegacySessionReset: (hint: string) => string
   statusLegacyWeeklyReset: (hint: string) => string
   statusLegacyPurchased: (usd: string) => string
@@ -76,6 +79,9 @@ export interface Messages {
 
   // Quota card
   quotaCardTitle: string
+  quotaUsedCardTitle: string
+  quotaUsedLabel: string
+  quotaUsedBadge: (pct: number) => string
   quotaResetDesc: (hint: string) => string
   quotaIncludedDesc: string
   quotaRemainingBadge: (pct: number) => string
@@ -147,6 +153,7 @@ const EN_MESSAGES: Messages = {
   statusFetchFailedText: 'Ollama: Fetch Failed',
   statusFetchFailedTooltip: (error) => `${error} (click to retry)`,
   statusCreditTooltip: ({
+    quotaDisplay,
     balanceUsd,
     allowanceUsd,
     pct,
@@ -157,7 +164,7 @@ const EN_MESSAGES: Messages = {
     requestCount,
     error
   }) =>
-    `Ollama Cloud: ${balanceUsd} / ${allowanceUsd} remaining (${pct}%)` +
+    `Ollama Cloud: ${balanceUsd} / ${allowanceUsd} ${quotaDisplay === 'used' ? 'used' : 'remaining'} (${pct}%)` +
     (purchasedUsd ? `, purchased balance ${purchasedUsd}` : '') +
     (resetHint ? `\nPeriod resets: ${resetHint}` : '') +
     (range && usageUsd !== undefined && requestCount !== undefined
@@ -167,7 +174,8 @@ const EN_MESSAGES: Messages = {
     '\nClick to refresh latest usage',
   statusLegacySessionPart: (pct) => `5h ${pct}%`,
   statusLegacyWeeklyPart: (pct) => `Wk ${pct}%`,
-  statusLegacyTooltipHeader: (partsJoined) => `Ollama Cloud remaining quota: ${partsJoined}`,
+  statusLegacyTooltipHeader: (partsJoined, display) =>
+    `Ollama Cloud ${display === 'used' ? 'used' : 'remaining'} quota: ${partsJoined}`,
   statusLegacySessionReset: (hint) => `Session resets: ${hint}`,
   statusLegacyWeeklyReset: (hint) => `Weekly quota resets: ${hint}`,
   statusLegacyPurchased: (usd) => `Purchased balance: ${usd}`,
@@ -192,6 +200,9 @@ const EN_MESSAGES: Messages = {
     'Paste your Ollama Cloud API key below (encrypted via Orca), or set OLLAMA_API_KEY in your environment to view remaining quota in the status bar.',
 
   quotaCardTitle: 'Remaining Plan Quota',
+  quotaUsedCardTitle: 'Used Plan Quota',
+  quotaUsedLabel: 'used',
+  quotaUsedBadge: (pct) => `${pct}% used`,
   quotaResetDesc: (hint) => `Current period resets: ${hint}`,
   quotaIncludedDesc: 'Ollama Cloud included subscription quota',
   quotaRemainingBadge: (pct) => `${pct}% left`,
@@ -263,6 +274,7 @@ const ZH_MESSAGES: Messages = {
   statusFetchFailedText: 'Ollama 拉取失败',
   statusFetchFailedTooltip: (error) => `${error}（点击重试）`,
   statusCreditTooltip: ({
+    quotaDisplay,
     balanceUsd,
     allowanceUsd,
     pct,
@@ -273,7 +285,7 @@ const ZH_MESSAGES: Messages = {
     requestCount,
     error
   }) =>
-    `Ollama Cloud 剩余 ${balanceUsd} / ${allowanceUsd}（${pct}%）` +
+    `Ollama Cloud ${quotaDisplay === 'used' ? '已用' : '剩余'} ${balanceUsd} / ${allowanceUsd}（${pct}%）` +
     (purchasedUsd ? `，充值余额 ${purchasedUsd}` : '') +
     (resetHint ? `\n周期重置：${resetHint}` : '') +
     (range && usageUsd !== undefined && requestCount !== undefined
@@ -283,7 +295,8 @@ const ZH_MESSAGES: Messages = {
     '\n点击刷新最新用量',
   statusLegacySessionPart: (pct) => `5h ${pct}%`,
   statusLegacyWeeklyPart: (pct) => `周 ${pct}%`,
-  statusLegacyTooltipHeader: (partsJoined) => `Ollama Cloud 剩余额度：${partsJoined}`,
+  statusLegacyTooltipHeader: (partsJoined, display) =>
+    `Ollama Cloud ${display === 'used' ? '已用' : '剩余'}额度：${partsJoined}`,
   statusLegacySessionReset: (hint) => `会话重置：${hint}`,
   statusLegacyWeeklyReset: (hint) => `周额度重置：${hint}`,
   statusLegacyPurchased: (usd) => `充值余额：${usd}`,
@@ -307,6 +320,9 @@ const ZH_MESSAGES: Messages = {
     '在下方粘贴你的 Ollama Cloud API Key（通过 Orca 加密保存），或在系统环境中设置 OLLAMA_API_KEY 即可在底部状态栏实时查看剩余额度。',
 
   quotaCardTitle: '套餐剩余额度',
+  quotaUsedCardTitle: '套餐已用额度',
+  quotaUsedLabel: '已用',
+  quotaUsedBadge: (pct) => `已用 ${pct}%`,
   quotaResetDesc: (hint) => `当前周期重置：${hint}`,
   quotaIncludedDesc: 'Ollama Cloud 订阅包含额度',
   quotaRemainingBadge: (pct) => `剩余 ${pct}%`,

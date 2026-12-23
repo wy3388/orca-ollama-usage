@@ -65,6 +65,15 @@
         ]
       },
       {
+        "key": "quotaDisplay",
+        "title": "Quota Display / 额度显示方式",
+        "description": "Show remaining quota (100% to 0%) or used quota (0% to 100%) in the panel and status bar. Warnings always track remaining quota. / 面板和状态栏显示剩余额度或已用额度，告警始终基于剩余额度。",
+        "type": "string",
+        "default": "remaining",
+        "enum": ["remaining", "used"],
+        "enumLabels": ["Remaining (100% → 0%) / 剩余", "Used (0% → 100%) / 已用"]
+      },
+      {
         "key": "refreshMinutes",
         "title": "Auto-refresh Interval (minutes)",
         "description": "Background polling interval for Ollama Cloud balance and usage.",
